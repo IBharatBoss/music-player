@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AURA V9 - ULTRA SONIC</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;400;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0; overflow: hidden; background-color: #050505; color: white;
+            font-family: 'Inter', sans-serif; user-select: none;
+        }
+
+        /* 3D CANVAS */
+        #canvas-container {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 1; background: radial-gradient(circle at center, #0a0a0a 0%, #000 100%);
+        }
+
+        /* UI LAYER */
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 10; display: flex; flex-direction: column; justify-content: flex-end;
+            pointer-events: none;
+        }
+
+        /* CENTER SONG TITLE */
+        #info-display {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            text-align: center; width: 80%; z-index: 5; mix-blend-mode: overlay; pointer-events: none;
+            transition: all 0.5s ease;
+        }
+        .song-title {
+            font-size: 3vw; font-weight: 200; letter-spacing: 5px;
+            color: rgba(255, 255, 255, 0.9); text-transform: uppercase;
+            text-shadow: 0 0 30px rgba(255,255,255,0.2); margin: 0; 
+        }
+
+        /* CONTROLS BAR */
+        #controls-bar {
+            width: 100%; padding: 20px 0 40px 0;
+            background: linear-gradient(to top, rgba(0,0,0,0.95), transparent);
+            display: flex; flex-direction: column; align-items: center;
+            pointer-events: auto; gap: 15px;
+        }
+
+        /* SEEK BAR */
+        .seek-container {
+            width: 50%; display: flex; align-items: center; gap: 15px;
+            font-size: 11px; color: rgba(255,255,255,0.5); letter-spacing: 1px;
+        }
+        input[type=range] {
+            -webkit-appearance: none; width: 100%; background: transparent; cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 12px; width: 12px; border-radius: 50%;
+            background: #fff; margin-top: -4px; box-shadow: 0 0 10px white; transition: 0.2s;
+        }
+        input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.3); background: #00d2ff; }
+
+        /* BUTTONS */
+        .buttons-row { display: flex; align-items: center; gap: 40px; }
+        .ctrl-btn {
+            background: none; border: none; color: rgba(255,255,255,0.6);
+            cursor: pointer; font-size: 24px; transition: 0.2s; display: flex; align-items: center;
+        }
+        .ctrl-btn:hover { color: white; transform: scale(1.1); text-shadow: 0 0 15px white; }
+        #play-btn { font-size: 45px; color: white; margin: 0 10px; }
+        #loop-btn.active { color: #00d2ff; text-shadow: 0 0 10px #00d2ff; }
+
+        /* UTILITY GROUP (Bottom Right) */
+        .utility-group {
+            position: absolute; bottom: 30px; right: 30px; display: flex; gap: 15px; pointer-events: auto;
+        }
+        .util-btn {
+            width: 45px; height: 45px; border-radius: 50%; background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1); color: white; cursor: pointer;
+            display: flex; justify-content: center; align-items: center; transition: 0.3s;
+            position: relative; overflow: hidden; backdrop-filter: blur(10px);
+        }
+        .util-btn:hover { background: white; color: black; box-shadow: 0 0 15px white; }
+        input[type="file"] { position: absolute; top:0; left:0; width:100%; height:100%; opacity:0; cursor: pointer; }
+
+        /* PANELS (Playlist & Settings) */
+        .side-panel {
+            position: absolute; top: 0; right: 0; width: 320px; height: 100%;
+            background: rgba(10,10,10,0.95); backdrop-filter: blur(25px);
+            border-left: 1px solid rgba(255,255,255,0.1); transform: translateX(100%);
+            transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); 
+            pointer-events: auto; z-index: 20; display: flex; flex-direction: column;
+        }
+        .side-panel.open { transform: translateX(0); }
+        
+        .panel-head { padding: 25px; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; align-items: center;}
+        .close-btn { background: none; border: none; color: white; font-size: 24px; cursor: pointer; }
+
+        /* Playlist Specific */
+        #search-input {
+            width: 100%; background: rgba(255,255,255,0.1); border: none;
+            padding: 12px; color: white; border-radius: 6px; font-family: 'Inter';
+            outline: none; margin-top: 10px;
+        }
+        #playlist-list { overflow-y: auto; flex-grow: 1; }
+        .track { padding: 15px 25px; border-bottom: 1px solid rgba(255,255,255,0.05); cursor: pointer; font-size: 13px; opacity: 0.6; transition: 0.2s; }
+        .track:hover { opacity: 1; background: rgba(255,255,255,0.05); padding-left: 30px;}
+        .track.active { color: #00d2ff; opacity: 1; font-weight: bold; border-left: 3px solid #00d2ff; }
+        .track.hidden { display: none; }
+
+        /* SETTINGS PANEL (New) */
+        .setting-group { padding: 25px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .setting-label { display: block; font-size: 12px; letter-spacing: 2px; color: #888; margin-bottom: 15px; text-transform: uppercase; }
+        
+        /* EQ Sliders */
+        .eq-wrapper { display: flex; justify-content: space-between; gap: 10px; text-align: center; }
+        .eq-band { display: flex; flex-direction: column; align-items: center; width: 100%; }
+        .eq-slider { 
+            -webkit-appearance: slider-vertical; 
+            width: 8px; height: 100px; background: transparent; 
+        }
+        .band-name { font-size: 10px; margin-top: 10px; color: #666; }
+
+        /* Visual Mode Buttons */
+        .mode-btn {
+            width: 100%; padding: 12px; background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1); color: white; margin-bottom: 10px;
+            cursor: pointer; transition: 0.3s; font-family: 'Inter';
+        }
+        .mode-btn:hover { background: rgba(255,255,255,0.1); }
+        .mode-btn.active { background: #00d2ff; color: black; border-color: #00d2ff; font-weight: bold; }
+
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div id="ui-layer">
+        <div id="info-display">
+            <h1 class="song-title" id="main-title">AURA V9</h1>
+            <div style="font-size:12px; letter-spacing:4px; margin-top:10px; opacity:0.5;">ULTRA SONIC</div>
+        </div>
+
+        <div id="controls-bar">
+            <div class="seek-container">
+                <span id="curr-time">0:00</span>
+                <input type="range" id="seek-slider" min="0" max="100" value="0">
+                <span id="dur-time">0:00</span>
+            </div>
+
+            <div class="buttons-row">
+                <button class="ctrl-btn" id="loop-btn" onclick="toggleLoop()" title="Loop">∞</button>
+                <button class="ctrl-btn" onclick="prevTrack()">&#9664;</button>
+                <button class="ctrl-btn" id="play-btn" onclick="togglePlay()">&#9658;</button>
+                <button class="ctrl-btn" onclick="nextTrack()">&#9654;</button>
+                <div style="width:24px;"></div> 
+            </div>
+        </div>
+
+        <div class="utility-group">
+            <button class="util-btn" onclick="openPanel('settings')" title="Settings / EQ">⚙️</button>
+            <button class="util-btn" onclick="openPanel('playlist')" title="Library">&#9776;</button>
+            <button class="util-btn" title="Load Folder">
+                &#8682;
+                <input type="file" id="folder-input" webkitdirectory directory multiple>
+            </button>
+        </div>
+    </div>
+
+    <div id="playlist-panel" class="side-panel">
+        <div class="panel-head">
+            <span style="letter-spacing:2px; font-weight:600;">LIBRARY</span>
+            <button class="close-btn" onclick="closePanels()">&times;</button>
+        </div>
+        <div style="padding: 0 20px;">
+            <input type="text" id="search-input" placeholder="Filter tracks..." onkeyup="filterPlaylist()">
+        </div>
+        <div id="playlist-list">
+            <div style="padding:20px; opacity:0.4; text-align:center; font-size:12px;">LOAD FOLDER TO BEGIN</div>
+        </div>
+    </div>
+
+    <div id="settings-panel" class="side-panel">
+        <div class="panel-head">
+            <span style="letter-spacing:2px; font-weight:600;">AUDIO & VISUAL</span>
+            <button class="close-btn" onclick="closePanels()">&times;</button>
+        </div>
+        
+        <div class="setting-group">
+            <span class="setting-label">VISUAL ENGINE</span>
+            <button class="mode-btn active" onclick="setVisualMode(0, this)">LIQUID AURA</button>
+            <button class="mode-btn" onclick="setVisualMode(1, this)">NEON BARS</button>
+            <button class="mode-btn" onclick="setVisualMode(2, this)">STAR WARP</button>
+        </div>
+
+        <div class="setting-group">
+            <span class="setting-label">EQUALIZER (EQ)</span>
+            <div class="eq-wrapper">
+                <div class="eq-band">
+                    <input type="range" class="eq-slider" id="bass-slider" min="-20" max="20" value="0" step="1">
+                    <span class="band-name">BASS</span>
+                </div>
+                <div class="eq-band">
+                    <input type="range" class="eq-slider" id="mid-slider" min="-20" max="20" value="0" step="1">
+                    <span class="band-name">MID</span>
+                </div>
+                <div class="eq-band">
+                    <input type="range" class="eq-slider" id="treble-slider" min="-20" max="20" value="0" step="1">
+                    <span class="band-name">HIGH</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="setting-group">
+            <span class="setting-label">MASTER VOLUME</span>
+            <input type="range" id="vol-slider" min="0" max="1" step="0.01" value="1" style="width:100%">
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/simplex-noise/2.4.0/simplex-noise.min.js"></script>
+
+    <script>
+        // --- 1. CORE VARIABLES ---
+        let audioCtx, source, analyser, dataArray;
+        let bassNode, midNode, trebleNode, gainNode; // EQ Nodes
+        let audioEl = new Audio();
+        let playlist = [];
+        let currentIndex = 0;
+        let isLooping = false;
+        let visualMode = 0; // 0=Liquid, 1=Bars, 2=Stars
+
+        // Elements
+        const mainTitle = document.getElementById('main-title');
+        const playBtn = document.getElementById('play-btn');
+        const loopBtn = document.getElementById('loop-btn');
+        const playlistList = document.getElementById('playlist-list');
+        const seekSlider = document.getElementById('seek-slider');
+        const currTimeText = document.getElementById('curr-time');
+        const durTimeText = document.getElementById('dur-time');
+        const searchInput = document.getElementById('search-input');
+
+        // --- 2. ADVANCED AUDIO ENGINE (With EQ) ---
+        function initAudioCtx() {
+            if(!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                
+                // 1. Create Source
+                source = audioCtx.createMediaElementSource(audioEl);
+                
+                // 2. Create EQ Filters
+                bassNode = audioCtx.createBiquadFilter();
+                bassNode.type = 'lowshelf';
+                bassNode.frequency.value = 200; // Bass freq
+
+                midNode = audioCtx.createBiquadFilter();
+                midNode.type = 'peaking';
+                midNode.Q.value = 1;
+                midNode.frequency.value = 1000; // Mid freq
+
+                trebleNode = audioCtx.createBiquadFilter();
+                trebleNode.type = 'highshelf';
+                trebleNode.frequency.value = 3000; // High freq
+
+                // 3. Create Volume Gain
+                gainNode = audioCtx.createGain();
+
+                // 4. Create Analyser
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 256;
+                dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+                // 5. Connect the Chain: Source -> Bass -> Mid -> Treble -> Gain -> Analyser -> Speakers
+                source.connect(bassNode);
+                bassNode.connect(midNode);
+                midNode.connect(trebleNode);
+                trebleNode.connect(gainNode);
+                gainNode.connect(analyser);
+                analyser.connect(audioCtx.destination);
+            }
+            if(audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        // EQ Logic
+        document.getElementById('bass-slider').addEventListener('input', e => { if(bassNode) bassNode.gain.value = e.target.value; });
+        document.getElementById('mid-slider').addEventListener('input', e => { if(midNode) midNode.gain.value = e.target.value; });
+        document.getElementById('treble-slider').addEventListener('input', e => { if(trebleNode) trebleNode.gain.value = e.target.value; });
+        document.getElementById('vol-slider').addEventListener('input', e => { if(gainNode) gainNode.gain.value = e.target.value; });
+
+        // --- 3. PLAYER CONTROLS ---
+        function togglePlay() {
+            if(playlist.length === 0) return alert("Please Load Folder First");
+            initAudioCtx();
+            if (audioEl.paused) {
+                audioEl.play();
+                playBtn.innerHTML = "&#10074;&#10074;";
+            } else {
+                audioEl.pause();
+                playBtn.innerHTML = "&#9658;";
+            }
+        }
+
+        function loadTrack(index, autoPlay) {
+            currentIndex = index;
+            mainTitle.innerText = playlist[index].name.replace(/\.[^/.]+$/, "");
+            renderPlaylistUI();
+            
+            if(audioEl.src) URL.revokeObjectURL(audioEl.src);
+            audioEl.src = URL.createObjectURL(playlist[index]);
+            audioEl.load();
+
+            if(autoPlay) {
+                setTimeout(() => { initAudioCtx(); audioEl.play(); playBtn.innerHTML = "&#10074;&#10074;"; }, 100);
+            }
+        }
+
+        function nextTrack() {
+            let next = currentIndex + 1;
+            if (next >= playlist.length) next = 0;
+            loadTrack(next, true);
+        }
+        function prevTrack() {
+            let prev = currentIndex - 1;
+            if (prev < 0) prev = playlist.length - 1;
+            loadTrack(prev, true);
+        }
+        function toggleLoop() {
+            isLooping = !isLooping;
+            loopBtn.classList.toggle('active');
+        }
+
+        audioEl.addEventListener('ended', () => { isLooping ? (audioEl.currentTime=0, audioEl.play()) : nextTrack(); });
+        audioEl.addEventListener('timeupdate', () => {
+             if(audioEl.duration) {
+                 seekSlider.value = (audioEl.currentTime / audioEl.duration) * 100;
+                 currTimeText.innerText = fmtTime(audioEl.currentTime);
+                 durTimeText.innerText = fmtTime(audioEl.duration);
+             }
+        });
+        seekSlider.addEventListener('input', () => { audioEl.currentTime = (seekSlider.value / 100) * audioEl.duration; });
+        function fmtTime(s) { let m = Math.floor(s/60), sec = Math.floor(s%60); return `${m}:${sec<10?'0':''}${sec}`; }
+
+        // --- 4. PANEL & UI LOGIC ---
+        function openPanel(id) {
+            closePanels();
+            document.getElementById(id + '-panel').classList.add('open');
+        }
+        function closePanels() {
+            document.querySelectorAll('.side-panel').forEach(p => p.classList.remove('open'));
+        }
+        
+        function setVisualMode(mode, btn) {
+            visualMode = mode;
+            document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            
+            // Clean scene reset
+            scene.clear(); 
+            initVisuals(); // Re-init based on mode
+        }
+
+        document.getElementById('folder-input').addEventListener('change', (e) => {
+            const files = Array.from(e.target.files);
+            playlist = files.filter(f => f.type.startsWith('audio/')).sort((a,b) => a.name.localeCompare(b.name));
+            if (playlist.length > 0) { renderPlaylistUI(); loadTrack(0, false); openPanel('playlist'); }
+        });
+
+        function renderPlaylistUI() {
+            const q = searchInput.value.toLowerCase();
+            playlistList.innerHTML = '';
+            playlist.forEach((file, idx) => {
+                const div = document.createElement('div');
+                div.className = `track ${idx === currentIndex ? 'active' : ''}`;
+                div.innerText = file.name.replace(/\.[^/.]+$/, "");
+                if(q && !div.innerText.toLowerCase().includes(q)) div.classList.add('hidden');
+                div.onclick = () => loadTrack(idx, true);
+                playlistList.appendChild(div);
+            });
+        }
+        function filterPlaylist() { renderPlaylistUI(); }
+
+        // --- 5. THREE.JS VISUAL ENGINE (MULTI-MODE) ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+        camera.position.z = 15;
+
+        // Visual Objects Containers
+        let mesh, particles, bars = [];
+
+        function initVisuals() {
+            if(visualMode === 0) {
+                // MODE 0: LIQUID AURA
+                const geo = new THREE.IcosahedronGeometry(4, 30);
+                const mat = new THREE.MeshPhongMaterial({ color: 0x111111, shininess: 80, emissive: 0x000000, flatShading: false });
+                mesh = new THREE.Mesh(geo, mat);
+                scene.add(mesh);
+                
+                const l1 = new THREE.DirectionalLight(0xffffff, 1); l1.position.set(0, 10, 10); scene.add(l1);
+                const l2 = new THREE.PointLight(0x00d2ff, 2, 50); l2.position.set(-10, 0, 10); scene.add(l2);
+                const l3 = new THREE.PointLight(0xff0055, 2, 50); l3.position.set(10, 0, 10); scene.add(l3);
+                
+            } else if (visualMode === 1) {
+                // MODE 1: NEON BARS (Circular)
+                bars = [];
+                const group = new THREE.Group();
+                for(let i=0; i<64; i++) {
+                    const geo = new THREE.BoxGeometry(0.5, 1, 0.5);
+                    const mat = new THREE.MeshBasicMaterial({ color: 0x00d2ff });
+                    const bar = new THREE.Mesh(geo, mat);
+                    
+                    const angle = (i / 64) * Math.PI * 2;
+                    const radius = 6;
+                    bar.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius, 0);
+                    bar.rotation.z = angle;
+                    
+                    group.add(bar);
+                    bars.push(bar);
+                }
+                mesh = group;
+                scene.add(mesh);
+
+            } else if (visualMode === 2) {
+                // MODE 2: STAR WARP
+                const geo = new THREE.BufferGeometry();
+                const cnt = 2000;
+                const pos = new Float32Array(cnt*3);
+                for(let i=0; i<cnt*3; i++) pos[i] = (Math.random()-0.5)*100;
+                geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+                const mat = new THREE.PointsMaterial({ size: 0.2, color: 0xffffff });
+                particles = new THREE.Points(geo, mat);
+                scene.add(particles);
+            }
+        }
+
+        // Start Initial Visual
+        initVisuals();
+        const simplex = new SimplexNoise();
+        let time = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            time += 0.005;
+            
+            let bass = 0, mid = 0;
+
+            if(analyser) {
+                analyser.getByteFrequencyData(dataArray);
+                bass = dataArray[20];
+                mid = dataArray[100];
+            }
+
+            // RENDER LOGIC BASED ON MODE
+            if (visualMode === 0 && mesh) {
+                // Liquid Logic
+                mesh.rotation.y += 0.002;
+                const mat = mesh.material;
+                mat.emissive.setRGB((bass/255)*0.2, 0, (mid/255)*0.3);
+                
+                const pos = mesh.geometry.attributes.position;
+                const vec = new THREE.Vector3();
+                const intensity = 0.5 + (bass/255)*2.0;
+
+                if(analyser) {
+                    for(let i=0; i<pos.count; i++) {
+                        vec.fromBufferAttribute(pos, i);
+                        vec.normalize();
+                        const noise = simplex.noise3D(vec.x + time, vec.y + time, vec.z + time);
+                        vec.multiplyScalar(4 + noise * intensity);
+                        pos.setXYZ(i, vec.x, vec.y, vec.z);
+                    }
+                    pos.needsUpdate = true;
+                    mesh.geometry.computeVertexNormals();
+                }
+
+            } else if (visualMode === 1 && mesh) {
+                // Bars Logic
+                mesh.rotation.z -= 0.002;
+                if(analyser) {
+                    for(let i=0; i<bars.length; i++) {
+                        // Map bar to frequency
+                        const val = dataArray[i * 2] / 5;
+                        bars[i].scale.y = Math.max(0.1, val);
+                        bars[i].material.color.setHSL(val/50, 1, 0.5);
+                    }
+                }
+
+            } else if (visualMode === 2 && particles) {
+                // Star Logic
+                particles.rotation.z += 0.001;
+                const speed = 0.05 + (bass/255) * 0.5; // Bass controls speed
+                particles.rotation.y -= speed;
+                particles.scale.setScalar(1 + (bass/500));
+            }
+
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+        });
+
+    </script>
+</body>
+</html>
